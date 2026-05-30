@@ -1,0 +1,114 @@
+# config.yaml.template
+# =====================
+# Alteryx OpenLineage Sidecar — Configuration Template
+#
+# USAGE
+# -----
+# 1. Copy this file to config/config.yaml (do NOT commit config.yaml — it may
+#    contain secrets in non-Kubernetes environments).
+# 2. In Kubernetes, mount this file via ConfigMap `alteryx-sidecar-config`
+#    at /config/config.yaml.  Secrets are injected as environment variables
+#    and referenced below with the ${ENV_VAR} pattern (resolved at runtime).
+# 3. All fields are required unless marked OPTIONAL.
+#
+# See k8s/configmap.yaml for the Kubernetes ConfigMap definition.
+# See k8s/secret.yaml.template for the Secret definitions.
+
+# ---------------------------------------------------------------------------
+# Alteryx Gallery API settings
+# ---------------------------------------------------------------------------
+alteryx:
+  # Base URL of the Alteryx Server instance (no trailing slash).
+  server_url: https://<alteryx-server-hostname>
+
+  # Gallery API credentials — injected from K8s Secret `alteryx-gallery-credentials`.
+  # In non-K8s environments set ALTERYX_API_KEY and ALTERYX_API_SECRET env vars.
+  api_key: ${ALTERYX_API_KEY}
+  api_secret: ${ALTERYX_API_SECRET}
+
+  # Authentication mode.  Options:
+  #   "header"  — sends `x-api-key: <api_key>` header (simpler; works on some deployments)
+  #   "oauth1"  — OAuth 1.0a signed requests using api_key + api_secret (recommended for
+  #               Alteryx Server 2022+ and Gallery API v1 with strict auth)
+  # DECISION: Set based on your Gallery server version.  Default: header.
+  auth_mode: header
+
+  # How often to poll the Gallery API for completed jobs (seconds).
+  # DECISION: 300 s (5 min) balances latency vs. API load for typical workloads.
+  poll_interval_seconds: 300
+
+  # Glob patterns for workflow projects to EXCLUDE from lineage emission.
+  # Uses fnmatch semantics.  Evaluated against the `project` field in workflow metadata.
+  # DECISION: Exclude dev/test/sandbox projects to keep lineage data clean.
+  exclude_projects:
+    - "*_test"
+    - "*_sandbox"
+    - "*_dev"
+
+# ---------------------------------------------------------------------------
+# DataCompass OpenLineage Receiver settings
+# ---------------------------------------------------------------------------
+receiver:
+  # Internal cluster URL of the DataCompass lineage receiver service.
+  # DECISION: cluster-internal DNS avoids external egress and latency.
+  url: https://openlineage-receiver.datacompass.svc.cluster.local/api/v1/lineage
+
+  # Receiver API key — injected from K8s Secret `datacompass-receiver-key`.
+  # In non-K8s environments set DATACOMPASS_RECEIVER_API_KEY env var.
+  api_key: ${DATACOMPASS_RECEIVER_API_KEY}
+
+  # HTTP request timeout in seconds.
+  timeout_seconds: 30
+
+  # Number of retry attempts on HTTP 5xx responses (exponential back-off: 2^n seconds).
+  # DECISION: 3 retries covers transient receiver restarts without blocking the poll cycle.
+  retry_attempts: 3
+
+# ---------------------------------------------------------------------------
+# Connection → OpenLineage namespace mappings
+# ---------------------------------------------------------------------------
+# Maps Alteryx connection display names to OpenLineage namespace URIs.
+#
+# Rules:
+#   - Patterns use fnmatch glob syntax (* matches anything).
+#   - Patterns are evaluated IN ORDER; first match wins.
+#   - The catch-all `"*"` pattern MUST be last.
+#   - namespace_template supports these substitution variables:
+#       {database}        — from connection metadata (if available)
+#       {schema}          — from connection metadata (if available)
+#       {table}           — from connection metadata (if available)
+#       {connection_name} — the raw Alteryx connection display name
+#     Variables not present in the job metadata are substituted with "unknown".
+#
+# HOW TO ADD A NEW MAPPING
+# -------------------------
+# 1. Identify the Alteryx connection display name (visible in Designer or Server).
+# 2. Add a new entry ABOVE the "*" catch-all with an appropriate namespace_template.
+# 3. Use the format: <driver>://<host>/<database> (follows OpenLineage conventions).
+# 4. Redeploy the ConfigMap and restart the sidecar pod.
+#
+# Example for an Oracle connection:
+#   - connection_name_pattern: "Oracle - PROD*"
+#     namespace_template: "oracle://prod-oracle-01.example.com/{database}"
+#
+connection_mappings:
+  # Production SQL Server connections
+  - connection_name_pattern: "ODBC - SQL Server - PROD*"
+    namespace_template: "mssql://prod-sql-01.jpmchase.com/{database}"
+
+  # Add additional named mappings here (above the catch-all) ...
+
+  # Catch-all: unknown connections get an "unknown://" namespace.
+  # DECISION: Never silently drop a dataset — emit with unknown namespace so
+  # the DataCompass team can identify gaps and add mappings iteratively.
+  - connection_name_pattern: "*"
+    namespace_template: "unknown://{connection_name}"
+
+# ---------------------------------------------------------------------------
+# Watermark settings
+# ---------------------------------------------------------------------------
+watermark:
+  # Path to the watermark JSON file.  Must be on the PersistentVolumeClaim
+  # mounted at /data in Kubernetes (see k8s/deployment.yaml).
+  # DECISION: PVC ensures watermark survives pod restarts and rescheduling.
+  file_path: /data/watermark.json

@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alteryx-sidecar-config
+  namespace: datacompass
+  labels:
+    app: alteryx-openlineage-sidecar
+data:
+  # The full config.yaml is stored here.
+  # Secrets (api_key, api_secret) are NOT stored in the ConfigMap — they are
+  # injected as environment variables from K8s Secrets and referenced in the
+  # config as ${ALTERYX_API_KEY} etc. (resolved by the app at startup).
+  #
+  # To update config: edit this file and apply with:
+  #   kubectl apply -f k8s/configmap.yaml
+  # Then restart the pod to pick up the new config:
+  #   kubectl rollout restart deployment/alteryx-openlineage-sidecar -n datacompass
+  config.yaml: |
+    alteryx:
+      server_url: https://<alteryx-server-hostname>   # REPLACE before deploying
+      api_key: ${ALTERYX_API_KEY}
+      api_secret: ${ALTERYX_API_SECRET}
+      auth_mode: header
+      poll_interval_seconds: 300
+      exclude_projects:
+        - "*_test"
+        - "*_sandbox"
+        - "*_dev"
+
+    receiver:
+      url: https://openlineage-receiver.datacompass.svc.cluster.local/api/v1/lineage
+      api_key: ${DATACOMPASS_RECEIVER_API_KEY}
+      timeout_seconds: 30
+      retry_attempts: 3
+
+    connection_mappings:
+      - connection_name_pattern: "ODBC - SQL Server - PROD*"
+        namespace_template: "mssql://prod-sql-01.jpmchase.com/{database}"
+      - connection_name_pattern: "*"
+        namespace_template: "unknown://{connection_name}"
+
+    watermark:
+      file_path: /data/watermark.json

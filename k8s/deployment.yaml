@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alteryx-openlineage-sidecar
+  namespace: datacompass          # adjust to your target namespace
+  labels:
+    app: alteryx-openlineage-sidecar
+    team: datacompass
+    component: lineage-sidecar
+spec:
+  replicas: 1                     # single replica — watermark is local-file based
+  selector:
+    matchLabels:
+      app: alteryx-openlineage-sidecar
+  strategy:
+    type: Recreate                # avoid two pods racing on the watermark file
+  template:
+    metadata:
+      labels:
+        app: alteryx-openlineage-sidecar
+        team: datacompass
+        component: lineage-sidecar
+    spec:
+      serviceAccountName: alteryx-sidecar-sa   # create with minimal RBAC if needed
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001             # ensures PVC files are group-writable
+
+      containers:
+        - name: sidecar
+          image: your-registry/alteryx-openlineage-sidecar:latest   # COE: update tag
+          imagePullPolicy: Always
+          command: ["poetry", "run", "sidecar"]
+
+          # ── Environment: secrets ─────────────────────────────────────────
+          env:
+            - name: ALTERYX_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: alteryx-gallery-credentials
+                  key: api-key
+            - name: ALTERYX_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: alteryx-gallery-credentials
+                  key: api-secret
+            - name: DATACOMPASS_RECEIVER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: datacompass-receiver-key
+                  key: api-key
+            # Override config path if needed (default: /config/config.yaml)
+            - name: SIDECAR_CONFIG_PATH
+              value: /config/config.yaml
+
+          # ── Volume mounts ────────────────────────────────────────────────
+          volumeMounts:
+            - name: config-volume
+              mountPath: /config
+              readOnly: true
+            - name: watermark-pvc
+              mountPath: /data
+
+          # ── Resource limits ──────────────────────────────────────────────
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+
+          # ── Probes ───────────────────────────────────────────────────────
+          # COE team: implement a /healthz HTTP endpoint in main.py and
+          # uncomment the liveness probe below.
+          # livenessProbe:
+          #   httpGet:
+          #     path: /healthz
+          #     port: 8080
+          #   initialDelaySeconds: 30
+          #   periodSeconds: 60
+
+      # ── Volumes ───────────────────────────────────────────────────────────
+      volumes:
+        - name: config-volume
+          configMap:
+            name: alteryx-sidecar-config
+        - name: watermark-pvc
+          persistentVolumeClaim:
+            claimName: alteryx-sidecar-watermark
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alteryx-sidecar-watermark
+  namespace: datacompass
+  labels:
+    app: alteryx-openlineage-sidecar
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi
+  # storageClassName: standard    # set to your cluster's storage class if needed
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alteryx-sidecar-sa
+  namespace: datacompass
+  labels:
+    app: alteryx-openlineage-sidecar

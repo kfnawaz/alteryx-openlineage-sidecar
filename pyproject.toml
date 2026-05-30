@@ -1,0 +1,33 @@
+[tool.poetry]
+name = "alteryx-openlineage-sidecar"
+version = "0.1.0"
+description = "Polls the Alteryx Gallery API and emits OpenLineage RunEvents to the DataCompass receiver"
+authors = ["DataCompass Team"]
+readme = "README.md"
+packages = [{include = "sidecar", from = "src"}]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+requests = "^2.32"
+pyyaml = "^6.0"
+structlog = "^24.4"
+jsonschema = "^4.23"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-mock = "^3.14"
+mypy = "^1.11"
+types-requests = "^2.32"
+types-PyYAML = "^6.0"
+responses = "^0.25"
+
+[tool.poetry.scripts]
+sidecar = "sidecar.main:main"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

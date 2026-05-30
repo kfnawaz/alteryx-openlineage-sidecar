@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://openlineage.io/spec/2-0-2/OpenLineage.json",
+  "definitions": {
+    "RunEvent": {
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": ["START", "RUNNING", "COMPLETE", "ABORT", "FAIL", "OTHER"]
+        },
+        "eventTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "run": {
+          "$ref": "#/definitions/Run"
+        },
+        "job": {
+          "$ref": "#/definitions/Job"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InputDataset"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputDataset"
+          }
+        },
+        "producer": {
+          "type": "string",
+          "format": "uri"
+        },
+        "schemaURL": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": ["eventType", "eventTime", "run", "job", "inputs", "outputs", "producer", "schemaURL"],
+      "additionalProperties": false
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "facets": {
+          "type": "object"
+        }
+      },
+      "required": ["runId"],
+      "additionalProperties": false
+    },
+    "Job": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "facets": {
+          "type": "object"
+        }
+      },
+      "required": ["namespace", "name"],
+      "additionalProperties": false
+    },
+    "InputDataset": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "facets": {
+          "type": "object"
+        },
+        "inputFacets": {
+          "type": "object"
+        }
+      },
+      "required": ["namespace", "name"],
+      "additionalProperties": false
+    },
+    "OutputDataset": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "facets": {
+          "type": "object"
+        },
+        "outputFacets": {
+          "type": "object"
+        }
+      },
+      "required": ["namespace", "name"],
+      "additionalProperties": false
+    }
+  }
+}

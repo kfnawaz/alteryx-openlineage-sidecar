@@ -1,0 +1,38 @@
+# Development artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+*.egg-info/
+dist/
+build/
+
+# Local virtualenv
+.venv/
+
+# Tests — not needed in the image
+tests/
+
+# Config — mounted at runtime via ConfigMap; do not bake into image
+config/
+
+# K8s manifests — not needed in the image
+k8s/
+
+# Editor and OS artifacts
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Git
+.git/
+.gitignore
+
+# Local env files (may contain secrets)
+.env
+*.env
